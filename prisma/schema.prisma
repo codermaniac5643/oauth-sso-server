@@ -1,0 +1,146 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String              @id @default(cuid())
+  email        String              @unique
+  // Null for users who only ever sign in with Google/GitHub.
+  passwordHash String?
+  name         String?
+  avatarUrl    String?
+  // True only once we have proof the user controls this email (e.g. the
+  // provider said it is verified). Account linking relies on this.
+  emailVerified Boolean           @default(false)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  identities   ExternalIdentity[]
+  consents UserConsent[]
+  accessTokens AccessToken[]
+  authorizationCodes AuthorizationCode[]
+  refreshTokens RefreshToken[]
+}
+
+model OAuthClient {
+  id               String              @id @default(cuid())
+  clientId         String              @unique
+  clientSecretHash String?
+  name             String
+  redirectUris     String[]
+  grantTypes       String[]
+  scopes           String[]
+  isConfidential   Boolean             @default(true)
+  // Per-project settings (used from later phases)
+  isFirstParty     Boolean             @default(false) // may skip the consent screen
+  allowedProviders String[]            @default([])    // login buttons to show; empty = all
+  logoUrl          String?
+  homepageUrl      String?
+  disabledAt       DateTime?                           // soft-disable a client
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  consents UserConsent[]
+  accessTokens AccessToken[]
+  refreshTokens RefreshToken[]
+  authorizationCodes AuthorizationCode[]
+}
+
+model AuthorizationCode {
+  id                  String      @id @default(cuid())
+  codeHash            String      @unique
+  oauthClientId       String
+  userId              String
+  redirectUri         String
+  scopes              String[]
+  codeChallenge       String?
+  codeChallengeMethod String?
+  // OpenID Connect: the client's random `nonce`, copied into the id_token so the
+  // client can tell the token belongs to the login it started.
+  nonce               String?
+  expiresAt           DateTime
+  usedAt              DateTime?
+  createdAt           DateTime    @default(now())
+
+  client OAuthClient @relation(fields: [oauthClientId], references: [id], onDelete: Cascade)
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([oauthClientId])
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model UserConsent {
+  id            String      @id @default(cuid())
+  userId        String
+  oauthClientId String
+  scopes        String[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client OAuthClient @relation(fields: [oauthClientId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, oauthClientId])
+  @@index([oauthClientId])
+}
+
+model AccessToken {
+  id            String   @id @default(cuid())
+  tokenHash     String   @unique
+  userId        String
+  oauthClientId String
+  scopes        String[]
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  createdAt     DateTime @default(now())
+
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client OAuthClient @relation(fields: [oauthClientId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([oauthClientId])
+  @@index([expiresAt])
+}
+
+model RefreshToken {
+  id            String    @id @default(cuid())
+  tokenHash     String    @unique
+  familyId      String
+  userId        String
+  oauthClientId String
+  scopes        String[]
+  expiresAt     DateTime
+  usedAt        DateTime?
+  revokedAt     DateTime?
+  createdAt     DateTime  @default(now())
+
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client OAuthClient @relation(fields: [oauthClientId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([oauthClientId])
+  @@index([familyId])
+  @@index([expiresAt])
+}
+
+// One row per external account (a Google account, a GitHub account) linked to a User.
+// We identify the account by (provider, providerUserId) - Google's `sub`, GitHub's
+// numeric id - and NEVER by email, because emails can change or be reused.
+model ExternalIdentity {
+  id             String    @id @default(cuid())
+  userId         String
+  provider       String    // "google" | "github"
+  providerUserId String
+  email          String?
+  emailVerified  Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  lastLoginAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@index([userId])
+}

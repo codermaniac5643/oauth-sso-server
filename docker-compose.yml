@@ -1,0 +1,38 @@
+# Try the whole server locally:   cp .env.example .env  (fill it in)   then   docker compose up --build
+# Postgres is started for you; DATABASE_URL below overrides the one in .env.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: oauth
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: oauth_server
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oauth -d oauth_server"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  auth:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://oauth:${POSTGRES_PASSWORD}@db:5432/oauth_server
+      PORT: "3000"
+      # "development" lets you try it over plain http://localhost.
+      # Real deployments: NODE_ENV=production behind HTTPS, with OIDC_SIGNING_KEY set.
+      NODE_ENV: ${NODE_ENV:-development}
+    ports:
+      - "3000:3000"
+    volumes:
+      # development only: keeps the generated signing key between restarts
+      - keys:/app/.keys
+
+volumes:
+  dbdata:
+  keys:

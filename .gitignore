@@ -1,0 +1,18 @@
+# Secrets - never commit these
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
+node_modules/
+dist/
+
+# Logs and OS files
+*.log
+.DS_Store
+
+# Personal scratch notes (may contain real tokens/secrets)
+utilitys.md
+
+# OIDC signing keys generated for local development
+.keys/
