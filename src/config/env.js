@@ -66,6 +66,15 @@ function parseTrustProxy(value) {
     return hops;
 }
 
+// Outgoing email (verification and password-reset links) through Gmail SMTP,
+// the same setup as the price-alert project: EMAIL_USER + a Google App Password.
+const emailUser = process.env.EMAIL_USER;
+const emailPass = process.env.EMAIL_PASS;
+
+if (Boolean(emailUser) !== Boolean(emailPass)) {
+    throw new Error("EMAIL_USER and EMAIL_PASS must be set together");
+}
+
 const env = Object.freeze({
     PORT,
     TRUST_PROXY: parseTrustProxy(process.env.TRUST_PROXY),
@@ -74,6 +83,9 @@ const env = Object.freeze({
     PUBLIC_BASE_URL,
     google: providerCredentials("GOOGLE"),
     github: providerCredentials("GITHUB"),
+    email: emailUser
+        ? { user: emailUser, pass: emailPass, from: process.env.EMAIL_FROM || emailUser }
+        : null,
 });
 
 export default env;

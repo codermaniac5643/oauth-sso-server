@@ -93,3 +93,15 @@ export const tokenLimiter = createLimiter({ windowMs: MINUTE, limit: 120, json: 
 export const adminLimiter = createLimiter({
     windowMs: 15 * MINUTE, limit: 10, json: true, skipSuccessfulRequests: true,
 });
+
+// Emails we send (verification, password reset). Per IP, and per target address so
+// nobody can use us to flood a victim's inbox.
+export const emailIpLimiter = createLimiter({ windowMs: 60 * MINUTE, limit: 10 });
+export const emailTargetLimiter = createLimiter({
+    windowMs: 60 * MINUTE,
+    limit: 3,
+    keyGenerator: (req) =>
+        typeof req.body?.email === "string"
+            ? `email:${req.body.email.trim().toLowerCase().slice(0, 254)}`
+            : `ip:${ipKeyGenerator(req.ip)}`,
+});

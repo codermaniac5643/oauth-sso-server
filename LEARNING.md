@@ -305,11 +305,21 @@ Phases 1-4 made the system *work*. Phase 5 asks "what if someone is actively att
 
 **Engineering lessons.** (1) Verify tokens the way a client would (through the published JWKS), not by reading server internals. (2) Every security guard got a mutation test: break it on purpose, watch a test fail.
 
-## 9. Coming next
+## 9. Phase 8 (in progress): account management
+
+**Unlinking.** Linking proved you own the account (you had to be logged in). Unlinking has the opposite danger: removing your last way in locks you out forever. So the server counts the other ways in (password plus other providers) and refuses at zero. Two browser tabs could click "unlink" at the same moment and each see "one method left", so the check and the delete run in one *serializable transaction*: the database makes them take turns.
+
+**Emailed links (verification and password reset).** An email link is a *bearer secret*: whoever holds it can use it, so we treat it like a password: random (32 bytes), stored only as a hash, short-lived, single use. Four details matter:
+- *GET shows, POST acts.* Mail programs and security scanners open links automatically; if opening the link did the action, a scanner would burn or abuse it.
+- *Same answer for unknown emails.* Otherwise "forgot password" tells attackers which addresses have accounts.
+- *A reset logs everyone out.* If an attacker was already in, changing the password must also kill their sessions and tokens.
+- *Rate limits per address.* Otherwise our server is a free tool for flooding somebody's inbox.
+
+## 10. Coming next
 
 Phase 7 (Dockerfile/compose, README) and the optional Phase 8 (password reset, email verification, unlinking providers, MFA, admin UI).
 
-## 10. Useful reading
+## 11. Useful reading
 
 - RFC 6749 — OAuth 2.0 core · RFC 7636 — PKCE · RFC 7009 — Revocation · RFC 7662 — Introspection
 - OpenID Connect Core 1.0 · OAuth 2.0 Security Best Current Practice (RFC 9700)

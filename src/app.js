@@ -9,6 +9,7 @@ import authorizationRoutes from "./routes/authorization.routes.js";
 import tokenRoutes from "./routes/token.routes.js";
 import resourceRoutes from "./routes/resource.routes.js";
 import revocationRoutes from "./routes/revocation.routes.js";
+import emailAccountRoutes from "./routes/emailAccount.routes.js";
 import oidcRoutes from "./routes/oidc.routes.js";
 import introspectionRoutes from "./routes/introspection.routes.js";
 import { clientOriginsCors, publicCors } from "./middleware/cors.js";
@@ -16,6 +17,8 @@ import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
 import { securityHeaders, noStore } from "./middleware/security.js";
 import {
     adminLimiter,
+    emailIpLimiter,
+    emailTargetLimiter,
     authorizeLimiter,
     loginAccountLimiter,
     loginIpLimiter,
@@ -53,6 +56,8 @@ app.use(["/oauth/token", "/oauth/revoke"], clientOriginsCors);
 // Rate limits run BEFORE the session middleware, so blocked requests never hit the database.
 app.post("/auth/login", loginIpLimiter, loginAccountLimiter);
 app.post("/auth/register", registerLimiter);
+app.post("/auth/forgot-password", emailIpLimiter, emailTargetLimiter);
+app.post("/auth/verify-email/send", emailIpLimiter);
 // (only for real providers, so /auth/login and /auth/account page views are not counted)
 const forProviders = (limiter) => (req, res, next) =>
     getProvider(req.params.provider) ? limiter(req, res, next) : next();
@@ -74,6 +79,7 @@ app.get("/health", (_req, res) => {
 });
 
 app.use(oidcRoutes);                             // /.well-known/openid-configuration, /oauth/jwks, /oauth/userinfo
+app.use("/auth", emailAccountRoutes);            // forgot/reset password, verify email
 app.use("/auth", authRoutes);                    // user-facing login / register / account
 app.use("/auth", socialRoutes);                  // /auth/google, /auth/google/callback
 app.use("/api/oauth/clients", oauthClientRoutes); // admin: register client apps

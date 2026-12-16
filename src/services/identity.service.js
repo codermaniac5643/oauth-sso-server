@@ -155,3 +155,35 @@ export async function resolveUserFromProfile(profile, { linkUserId = null } = {}
         throw error;
     }
 }
+
+/**
+ * LEARN (unlinking): removing a sign-in method must never lock the user out.
+ * We refuse unless the account would still have another way in: a password
+ * or at least one other linked provider. The check and the delete run in one
+ * transaction (serializable) so two simultaneous unlinks cannot both pass.
+ */
+export async function unlinkIdentity(userId, provider) {
+    return prisma.$transaction(async (tx) => {
+        const user = await tx.user.findUnique({
+            where: { id: userId },
+            include: { identities: true },
+        });
+
+        const target = user?.identities.find((identity) => identity.provider === provider);
+
+        if (!target) {
+            throw new IdentityError("That sign-in method is not linked to your account.", 404);
+        }
+
+        const otherMethods = user.identities.length - 1 + (user.passwordHash ? 1 : 0);
+
+        if (otherMethods < 1) {
+            throw new IdentityError(
+                "You cannot remove your only sign-in method. Add a password or link another provider first.",
+                409
+            );
+        }
+
+        await tx.externalIdentity.delete({ where: { id: target.id } });
+    }, { isolationLevel: "Serializable" });
+}

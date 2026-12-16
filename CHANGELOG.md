@@ -14,6 +14,26 @@ Entry format:
 
 ---
 
+## 2026-12-16 — Email verification and password reset  (Phase 8)
+**Files added:** `src/services/email.service.js`, `src/services/emailToken.service.js`, `src/routes/emailAccount.routes.js`, `tests/emailAccount.test.js`, migration `20261216084824_add_email_tokens`
+**Files modified:** `prisma/schema.prisma` (`EmailToken`), `src/config/env.js` (`EMAIL_USER`/`EMAIL_PASS`/`EMAIL_FROM`), `src/routes/auth.routes.js`, `src/middleware/rateLimit.js`, `src/app.js`, `.env.example`, `package.json` (`nodemailer`), docs
+**What & why**
+- **Email sending** reuses the approach of your price-alert project: `nodemailer` over Gmail SMTP with an App Password. No credentials were copied; add `EMAIL_USER` / `EMAIL_PASS` to this project's `.env` yourself. Without them: development prints the email (and its link) in the server console, tests capture it in memory, production refuses to send and logs an error.
+- **Verify email.** Sent automatically on registration (best effort) and on request from the account page. The link opens a confirmation page; only the button (POST + CSRF) verifies, so mail scanners that open links cannot verify for you. Token: random, hashed in the database, single use, valid 24 h. A link cannot verify an address the user has since changed. Verified status feeds the account-linking rules (a verified local email may be auto-linked to a Google/GitHub login).
+- **Forgot / reset password** (`/auth/forgot-password`, `/auth/reset-password`). The request answers identically for known and unknown emails; link valid 30 min, single use (race-safe). Choosing a too-short password does not waste the link. A successful reset changes the password, marks the email verified, **revokes all the user's access and refresh tokens and deletes all their browser sessions**. It also works for accounts that only had Google/GitHub, giving them a password.
+- **Rate limits:** 10 emails/hour per IP, and 3/hour per target address (so we cannot be used to flood someone's inbox).
+**Verified by:** 6 new tests (95 total, passing 3 runs in a row). Mutation checks, each seen to fail a test: sessions not deleted, access tokens not revoked, single-use guard removed (needed a new race test, which then failed), expiry ignored, user enumeration, address-change check. **Not verified:** real delivery through Gmail (no credentials here); rate limits for these endpoints have no test.
+
+---
+
+## 2026-12-15 — Unlink a sign-in method  (Phase 8, first item)
+**Files added:** `tests/unlink.test.js`
+**Files modified:** `src/services/identity.service.js` (`unlinkIdentity`), `src/routes/auth.routes.js` (`POST /auth/unlink/:provider`, Unlink buttons and a message on `/auth/account`), `PLAN.md`, `LEARNING.md`, `OAUTH_VISUAL_GUIDE.md`
+**What & why:** a signed-in user can remove Google or GitHub from their account. Rule: the account must keep another way in (a password or another linked provider), otherwise the request is refused with a message; this prevents self lock-out. The check and delete happen in one serializable transaction, so two simultaneous unlinks cannot remove both methods. Needs login and a CSRF token. Existing access/refresh tokens are not affected.
+**Verified by:** 4 new tests (only method refused, last provider refused, race leaves one, web flow with login/CSRF); mutation (guard disabled) made 3 tests fail; full suite 89/89 three times. **Still open in Phase 8:** password reset, email verification, MFA, admin UI, multi-tenancy (they need an email-sending service, so they need your decisions first).
+
+---
+
 ## 2026-12-15 — Docker, compose and README  (Phase 7)
 **Files added:** `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `scripts/docker-entrypoint.sh`, `README.md`
 **Files modified:** `.env.example` (`POSTGRES_PASSWORD`), `PLAN.md`

@@ -783,6 +783,34 @@ flowchart LR
     ENV[".env<br/>secrets + OIDC_SIGNING_KEY"] --> S
 ```
 
+### Phase 8 — unlinking a sign-in method
+
+```mermaid
+flowchart TD
+    B["POST /auth/unlink/github (logged in + CSRF)"] --> Q{"after removing it, is there still<br/>a password or another provider?"}
+    Q -- yes --> D["🟩 delete the link"]
+    Q -- no --> R["🟥 refused: you would be locked out"]
+```
+
+### Phase 8 — password reset and email verification
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant AS as This server
+    participant M as Mailbox
+    U->>AS: POST /auth/forgot-password (email)
+    AS->>U: "If an account exists, a link is on its way" (same for everyone)
+    AS->>M: link with one-time token (hash stored, 30 min)
+    U->>AS: GET /auth/reset-password?token=… (only shows a form)
+    U->>AS: POST new password + CSRF
+    AS->>AS: 🟩 use token once, set password, mark email verified
+    AS->>AS: 🟩 revoke all tokens, delete all sessions
+    AS->>U: "Password changed, sign in again"
+```
+
+Email verification works the same way (24 h link, GET shows a button, POST verifies).
+
 ### How the new code is organised (after Phase 1)
 
 ```mermaid

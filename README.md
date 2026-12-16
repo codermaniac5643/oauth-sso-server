@@ -9,7 +9,7 @@ One central login service for all your projects. Users sign in with **Google**, 
                  access + refresh tokens)
 ```
 
-**Supported:** Authorization Code + PKCE (S256), refresh-token rotation with replay detection, revocation (RFC 7009), introspection (RFC 7662), OIDC (id_token, discovery, JWKS, userinfo), per-client settings (first-party, allowed login methods, branding), client management API, rate limiting, security headers.
+**Supported:** Authorization Code + PKCE (S256), refresh-token rotation with replay detection, revocation (RFC 7009), introspection (RFC 7662), OIDC (id_token, discovery, JWKS, userinfo), per-client settings (first-party, allowed login methods, branding), client management API, rate limiting, security headers, email verification, password reset, unlinking providers.
 
 ## Quick start (local)
 
@@ -54,7 +54,7 @@ The response contains `clientId` and a `clientSecret` that is shown **once**. Th
 
 ## Configuration
 
-All settings are environment variables; `.env.example` documents each one. Required: `DATABASE_URL`, `SESSION_SECRET`, `ADMIN_API_KEY`. Production also needs `NODE_ENV=production`, `PUBLIC_BASE_URL` (https), `OIDC_SIGNING_KEY` (`npm run keys:generate`) and `TRUST_PROXY` if behind a proxy.
+All settings are environment variables; `.env.example` documents each one. Required: `DATABASE_URL`, `SESSION_SECRET`, `ADMIN_API_KEY`. Email (verification / reset links) uses Gmail SMTP: set `EMAIL_USER` and `EMAIL_PASS` (a Google App Password); without them, emails are printed to the console in development. Production also needs `NODE_ENV=production`, `PUBLIC_BASE_URL` (https), `OIDC_SIGNING_KEY` (`npm run keys:generate`) and `TRUST_PROXY` if behind a proxy.
 
 ## Tests
 

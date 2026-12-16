@@ -23,6 +23,7 @@ model User {
   accessTokens AccessToken[]
   authorizationCodes AuthorizationCode[]
   refreshTokens RefreshToken[]
+  emailTokens EmailToken[]
 }
 
 model OAuthClient {
@@ -143,4 +144,23 @@ model ExternalIdentity {
 
   @@unique([provider, providerUserId])
   @@index([userId])
+}
+
+// One-time links sent by email: "verify_email" and "reset_password".
+// Only the SHA-256 hash of the token is stored (like codes and access tokens).
+// `email` records the address the link was sent to, so a link cannot verify an
+// address the user has since changed.
+model EmailToken {
+  id        String    @id @default(cuid())
+  userId    String
+  purpose   String
+  email     String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
 }

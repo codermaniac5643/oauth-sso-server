@@ -8,6 +8,8 @@ import {
 import { escapeHtml } from "../utils/html.js";
 import { listProviders } from "../providers/index.js";
 import { getCsrfToken, isValidCsrfToken } from "../utils/csrf.js";
+import { sendVerificationEmail } from "../services/emailToken.service.js";
+import { IdentityError, unlinkIdentity } from "../services/identity.service.js";
 import { getPendingClient, methodAllowedForClient } from "../services/loginPolicy.service.js";
 
 const authRoutes = Router();
@@ -48,7 +50,7 @@ function loginPage(csrfToken, message = "", client = null) {
           <br>
           <button type="submit">Sign in</button>
         </form>
-        <p><a href="/auth/register">Create an account</a></p>` : "";
+        <p><a href="/auth/register">Create an account</a> · <a href="/auth/forgot-password">Forgot password?</a></p>` : "";
 
     return `
     <!doctype html>
@@ -112,11 +114,16 @@ authRoutes.post("/register", async (req, res) => {
     }
 
     try {
-        await prisma.user.create({
+        const created = await prisma.user.create({
             data: {
                 email,
                 passwordHash: await hashPassword(password),
             },
+        });
+
+        // Best effort: a mail problem must not block registration.
+        sendVerificationEmail(created).catch((mailError) => {
+            console.error("[auth] could not queue verification email", mailError.message);
         });
     } catch (error) {
         if (error.code === "P2002") {
@@ -249,7 +256,11 @@ authRoutes.get("/account", async (req, res, next) => {
 
         const identityList = user.identities.length
             ? `<ul>${user.identities.map((identity) =>
-                `<li>${escapeHtml(identity.provider)} (${escapeHtml(identity.email ?? "no email")})</li>`
+                `<li>${escapeHtml(identity.provider)} (${escapeHtml(identity.email ?? "no email")})
+                   <form method="post" action="/auth/unlink/${escapeHtml(identity.provider)}" style="display:inline">
+                     <input type="hidden" name="_csrf" value="${getCsrfToken(req)}">
+                     <button type="submit">Unlink</button>
+                   </form></li>`
             ).join("")}</ul>`
             : "<p>No external accounts linked.</p>";
 
@@ -268,7 +279,12 @@ authRoutes.get("/account", async (req, res, next) => {
         <h1>Your account</h1>
         <p>Email: ${escapeHtml(user.email)}
            (${user.emailVerified ? "verified" : "not verified"})</p>
+        ${user.emailVerified ? "" : `<form method="post" action="/auth/verify-email/send">
+          <input type="hidden" name="_csrf" value="${getCsrfToken(req)}">
+          <button type="submit">Send verification email</button>
+        </form>`}
         ${user.name ? `<p>Name: ${escapeHtml(user.name)}</p>` : ""}
+        ${req.query.message ? `<p><strong>${escapeHtml(String(req.query.message).slice(0, 200))}</strong></p>` : ""}
         <h2>Linked sign-in methods</h2>
         ${identityList}
         ${linkButtons}
@@ -278,6 +294,31 @@ authRoutes.get("/account", async (req, res, next) => {
         </form>
       </body>
     </html>`);
+    } catch (error) {
+        return next(error);
+    }
+});
+
+authRoutes.post("/unlink/:provider", async (req, res, next) => {
+    try {
+        if (!req.session.userId) {
+            return res.redirect(303, "/auth/login");
+        }
+
+        if (!isValidCsrfToken(req, req.body._csrf)) {
+            return res.status(403).send("Invalid CSRF token");
+        }
+
+        let message = "Sign-in method removed.";
+
+        try {
+            await unlinkIdentity(req.session.userId, req.params.provider);
+        } catch (error) {
+            if (!(error instanceof IdentityError)) throw error;
+            message = error.message;
+        }
+
+        return res.redirect(303, `/auth/account?message=${encodeURIComponent(message)}`);
     } catch (error) {
         return next(error);
     }
