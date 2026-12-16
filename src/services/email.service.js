@@ -34,16 +34,17 @@ export function setTransporterForTests(fake) {
 }
 
 export async function sendMail({ to, subject, text, html }) {
-    if (env.email) {
-        await getTransporter().sendMail({
-            from: `"Account" <${env.email.from}>`,
-            to, subject, text, html,
-        });
+    // Tests must NEVER send real mail, even when real credentials are in .env.
+    if (process.env.NODE_ENV === "test" && !transporter) {
+        outbox.push({ to, subject, text, html });
         return;
     }
 
-    if (process.env.NODE_ENV === "test") {
-        outbox.push({ to, subject, text, html });
+    if (env.email || transporter) {
+        await getTransporter().sendMail({
+            from: `"Account" <${env.email?.from ?? "test@example.test"}>`,
+            to, subject, text, html,
+        });
         return;
     }
 

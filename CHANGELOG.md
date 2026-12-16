@@ -14,6 +14,20 @@ Entry format:
 
 ---
 
+## 2026-12-16 — Two-step verification (TOTP) with recovery codes  (Phase 8)
+**Files added:** `src/utils/totp.js`, `src/utils/secretBox.js`, `src/utils/loginSession.js`, `src/services/mfa.service.js`, `src/routes/mfa.routes.js`, `tests/mfa.test.js`, migration `add_mfa`
+**Files modified:** `prisma/schema.prisma` (`User.mfaSecretEnc/mfaEnabledAt/mfaLastStep`, `MfaRecoveryCode`), `src/routes/auth.routes.js` and `src/routes/social.routes.js` (sign-in now goes through one shared `startSession`), `src/services/email.service.js` (bug fix below), `src/middleware/rateLimit.js`, `src/app.js`, `.env.example`, `package.json` (`qrcode`), docs
+**What & why**
+- **Setup** (`/auth/mfa/setup` from the account page): QR code + manual key, confirm with the first 6-digit code, then 10 one-time recovery codes are shown once. The secret is stored **AES-256-GCM encrypted** (`MFA_ENCRYPTION_KEY`, required in production), recovery codes only as hashes.
+- **Sign-in:** password, Google and GitHub all pass through `startSession`. With MFA on, the session is only "half signed in" (`mfaPending`, 10 minutes) until `/auth/mfa` accepts a code, so no method can skip the second step. Linking a provider while already signed in is not challenged. A fresh session id is issued after each stage.
+- **Abuse limits:** a TOTP time-slot is accepted once (atomic update, stops replay); recovery codes are single use; 5 wrong codes end the attempt; 10 wrong codes per account in 15 min pause checking for that account; 15 per IP in 15 min.
+- **Turning MFA off / new recovery codes** needs a valid code, so a stolen session alone cannot remove it. A password reset does **not** remove MFA.
+- **Bug fixed along the way:** once real Gmail credentials were in `.env`, test runs tried to send real email (and failed). Tests now never use the real transport. A few test runs before this fix may have attempted mail to `@example.test` addresses (undeliverable).
+**Verified by:** 9 new tests (104 total, 3 runs in a row): RFC 6238 test vector, clock drift, encryption round-trip and tamper detection, full setup, wrong setup code, password stage not a login, replay refused, recovery single use and attempt cap, disable needs a code, GitHub sign-in cannot skip MFA. Mutation checks each seen to fail: MFA skipped, replay protection off, recovery code reusable, attempt cap removed, disable without code, secret stored in plaintext. **Not verified:** a real authenticator app (the tests compute codes themselves); the in-memory failure counters across several servers.
+**Not done / ideas:** OIDC `amr` claim (tell client apps MFA was used), per-client "require MFA", re-asking the password before enabling.
+
+---
+
 ## 2026-12-16 — Email verification and password reset  (Phase 8)
 **Files added:** `src/services/email.service.js`, `src/services/emailToken.service.js`, `src/routes/emailAccount.routes.js`, `tests/emailAccount.test.js`, migration `20261216084824_add_email_tokens`
 **Files modified:** `prisma/schema.prisma` (`EmailToken`), `src/config/env.js` (`EMAIL_USER`/`EMAIL_PASS`/`EMAIL_FROM`), `src/routes/auth.routes.js`, `src/middleware/rateLimit.js`, `src/app.js`, `.env.example`, `package.json` (`nodemailer`), docs

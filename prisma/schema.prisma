@@ -24,6 +24,11 @@ model User {
   authorizationCodes AuthorizationCode[]
   refreshTokens RefreshToken[]
   emailTokens EmailToken[]
+  mfaRecoveryCodes MfaRecoveryCode[]
+  // Two-step verification (TOTP). The secret is stored ENCRYPTED, never in plaintext.
+  mfaSecretEnc String?
+  mfaEnabledAt DateTime?
+  mfaLastStep  Int?       // last accepted 30-second slot: a code cannot be used twice
 }
 
 model OAuthClient {
@@ -163,4 +168,16 @@ model EmailToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, purpose])
+}
+
+// One-time backup codes for when the phone is lost. Only hashes are stored.
+model MfaRecoveryCode {
+  id       String    @id @default(cuid())
+  userId   String
+  codeHash String    @unique
+  usedAt   DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

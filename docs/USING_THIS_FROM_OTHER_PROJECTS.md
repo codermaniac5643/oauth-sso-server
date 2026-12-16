@@ -267,6 +267,7 @@ Limits that remain: rate limits are kept in memory (one server only); no passwor
 - [ ] Behind a proxy or load balancer? Set `TRUST_PROXY=<number of proxies>`. Otherwise all users share one rate-limit bucket.
 - [ ] Set `PUBLIC_BASE_URL=https://auth.yourdomain.com` and add `…/auth/google/callback` and `…/auth/github/callback` in the Google and GitHub consoles (GitHub needs a separate OAuth App for production, since it allows one callback URL each).
 - [ ] Set `OIDC_SIGNING_KEY` (generate with `npm run keys:generate`); the server refuses to start in production without it. To rotate: put the new key in `OIDC_SIGNING_KEY` and the OLD public JWK into `OIDC_RETIRED_PUBLIC_KEYS` until old id_tokens have expired (1 hour).
+- [ ] Set `MFA_ENCRYPTION_KEY` (`openssl rand -hex 32`); the server refuses MFA operations in production without it. **Never change it later** or users' authenticator secrets become unreadable (back it up with your other secrets).
 - [ ] Strong unique `SESSION_SECRET` and `ADMIN_API_KEY` (32+ chars).
 - [ ] Back up the database. Run `npx prisma migrate deploy` on each deploy.
 - [ ] Each project keeps its `CLIENT_SECRET` in its server's environment, never in git or browser code.

@@ -1,6 +1,6 @@
 # Plan — Reusable OAuth Service with Google & GitHub Login
 
-> Status: **Phases 0-7 done (Docker build untested) (2026-12-15); Google and GitHub (link mode) verified live. Example client + integration guide (part of Phase 7) done early. Phase 8 started: unlinking, email verification and password reset done; MFA/admin UI/multi-tenancy remain.** All changes are logged in [CHANGELOG.md](CHANGELOG.md).
+> Status: **Phases 0-7 done (Docker build untested) (2026-12-15); Google and GitHub (link mode) verified live. Example client + integration guide (part of Phase 7) done early. Phase 8 started: unlinking, email verification, password reset and MFA done; admin UI/multi-tenancy remain.** All changes are logged in [CHANGELOG.md](CHANGELOG.md).
 > Last reviewed: 2026-12-14
 
 ---

@@ -315,6 +315,13 @@ Phases 1-4 made the system *work*. Phase 5 asks "what if someone is actively att
 - *A reset logs everyone out.* If an attacker was already in, changing the password must also kill their sessions and tokens.
 - *Rate limits per address.* Otherwise our server is a free tool for flooding somebody's inbox.
 
+**MFA (multi-factor authentication).** Proof comes in kinds: something you *know* (password), *have* (phone), *are* (fingerprint). One kind can be stolen or guessed; two kinds together rarely both are. Our version is **TOTP** (RFC 6238): at setup the server and your phone share a random secret (the QR code). Afterwards both compute `HMAC(secret, current 30-second slot)` and show 6 digits; nothing secret travels at login time.
+- *Why encrypt the secret?* It must be read back to compute codes, so it cannot be hashed like a password; AES-GCM encryption means a leaked database alone is not enough.
+- *Replay:* a code is valid for about 90 seconds (3 slots), so we remember the last used slot and refuse older or equal ones.
+- *Two-stage login:* after the password the session is "half signed in"; only the code makes it a real session. Every sign-in method (password, Google, GitHub) runs through the same function, so none can skip the step.
+- *Recovery codes* are the fire escape for a lost phone: single use, stored hashed.
+- *Why disabling needs a code:* otherwise anyone who grabbed an open browser could turn the protection off.
+
 ## 10. Coming next
 
 Phase 7 (Dockerfile/compose, README) and the optional Phase 8 (password reset, email verification, unlinking providers, MFA, admin UI).

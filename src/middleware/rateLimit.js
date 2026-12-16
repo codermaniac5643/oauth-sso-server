@@ -105,3 +105,6 @@ export const emailTargetLimiter = createLimiter({
             ? `email:${req.body.email.trim().toLowerCase().slice(0, 254)}`
             : `ip:${ipKeyGenerator(req.ip)}`,
 });
+
+// Wrong two-step codes per IP (successful ones do not count).
+export const mfaLimiter = createLimiter({ windowMs: 15 * MINUTE, limit: 15, skipSuccessfulRequests: true });

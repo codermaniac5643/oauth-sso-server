@@ -5,6 +5,7 @@ import { getProvider } from "../providers/index.js";
 import { generateSocialSecrets, ProviderError } from "../providers/common.js";
 import { IdentityError, resolveUserFromProfile } from "../services/identity.service.js";
 import { escapeHtml } from "../utils/html.js";
+import { startSession } from "../utils/loginSession.js";
 import { getPendingClient, methodAllowedForClient } from "../services/loginPolicy.service.js";
 
 const socialRoutes = Router();
@@ -123,26 +124,31 @@ socialRoutes.get("/:provider/callback", async (req, res, next) => {
             linkUserId: pending.linkUserId,
         });
 
-        // Same pattern as password login: new session id after authentication
-        // (prevents session fixation), keeping any pending /oauth/authorize request.
-        const pendingAuthorization = req.session.pendingAuthorization;
-        // Link mode (already signed in) keeps the way the user originally signed in.
-        const authMethod = pending.linkUserId
-            ? req.session.authMethod
-            : provider.name;
+        // Link mode (already signed in) is not a new sign-in: nothing to challenge.
+        if (pending.linkUserId) {
+            const pendingAuthorization = req.session.pendingAuthorization;
+            const authMethod = req.session.authMethod;
 
-        req.session.regenerate((regenerateError) => {
-            if (regenerateError) return next(regenerateError);
+            return req.session.regenerate((regenerateError) => {
+                if (regenerateError) return next(regenerateError);
 
-            req.session.userId = user.id;
-            req.session.authMethod = authMethod;
-            req.session.pendingAuthorization = pendingAuthorization;
+                req.session.userId = user.id;
+                req.session.authMethod = authMethod;
+                req.session.pendingAuthorization = pendingAuthorization;
 
-            req.session.save((saveError) => {
-                if (saveError) return next(saveError);
-
-                return res.redirect(303, pendingAuthorization ? "/oauth/consent" : "/auth/account");
+                req.session.save((saveError) => {
+                    if (saveError) return next(saveError);
+                    return res.redirect(303, pendingAuthorization ? "/oauth/consent" : "/auth/account");
+                });
             });
+        }
+
+        // A normal sign-in goes through the shared helper, which asks for the
+        // second step when the account has two-step verification on.
+        return startSession(req, { user, authMethod: provider.name }, (error, result) => {
+            if (error) return next(error);
+            if (result.mfaRequired) return res.redirect(303, "/auth/mfa");
+            return res.redirect(303, result.pendingAuthorization ? "/oauth/consent" : "/auth/account");
         });
     } catch (error) {
         if (error instanceof ProviderError) {

@@ -811,6 +811,22 @@ sequenceDiagram
 
 Email verification works the same way (24 h link, GET shows a button, POST verifies).
 
+### Phase 8 — two-step verification (MFA)
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant AS as This server
+    U->>AS: password (or Google / GitHub)
+    AS->>AS: identity proven, account has MFA on
+    AS->>U: 🟨 session is only "half signed in" → /auth/mfa
+    U->>AS: 6-digit code (or recovery code)
+    AS->>AS: 🟩 code valid? slot not used before? under attempt limits?
+    AS->>U: 🟩 new session id, now really signed in → consent / account
+```
+
+Where the secrets live: authenticator secret = encrypted in the database (key `MFA_ENCRYPTION_KEY`); recovery codes = hashed; the phone holds the other copy of the secret.
+
 ### How the new code is organised (after Phase 1)
 
 ```mermaid

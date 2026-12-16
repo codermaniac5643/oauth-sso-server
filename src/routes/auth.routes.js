@@ -8,6 +8,7 @@ import {
 import { escapeHtml } from "../utils/html.js";
 import { listProviders } from "../providers/index.js";
 import { getCsrfToken, isValidCsrfToken } from "../utils/csrf.js";
+import { startSession } from "../utils/loginSession.js";
 import { sendVerificationEmail } from "../services/emailToken.service.js";
 import { IdentityError, unlinkIdentity } from "../services/identity.service.js";
 import { getPendingClient, methodAllowedForClient } from "../services/loginPolicy.service.js";
@@ -205,27 +206,18 @@ authRoutes.post("/login", async (req, res, next) => {
             }
         }
 
-        const pendingAuthorization = req.session.pendingAuthorization;
-
-        req.session.regenerate((error) => {
+        startSession(req, { user, authMethod: "password" }, (error, result) => {
             if (error) return next(error);
 
-            req.session.userId = user.id;
-            req.session.authMethod = "password";
-            req.session.pendingAuthorization = pendingAuthorization;
-            req.session.csrfToken = undefined;
+            if (result.mfaRequired) return res.redirect(303, "/auth/mfa");
 
-            req.session.save((saveError) => {
-                if (saveError) return next(saveError);
+            if (result.pendingAuthorization) {
+                return res.redirect(303, "/oauth/consent");
+            }
 
-                if (pendingAuthorization) {
-                    return res.redirect(303, "/oauth/consent");
-                }
-
-                return res.type("html").send(
-                    'Sign-in successful. <a href="/auth/account">Your account</a>'
-                );
-            });
+            return res.type("html").send(
+                'Sign-in successful. <a href="/auth/account">Your account</a>'
+            );
         });
     } catch (error) {
         next(error);
@@ -285,6 +277,10 @@ authRoutes.get("/account", async (req, res, next) => {
         </form>`}
         ${user.name ? `<p>Name: ${escapeHtml(user.name)}</p>` : ""}
         ${req.query.message ? `<p><strong>${escapeHtml(String(req.query.message).slice(0, 200))}</strong></p>` : ""}
+        <h2>Two-step verification</h2>
+        ${user.mfaEnabledAt
+            ? `<p>On. <a href="/auth/mfa/recovery-codes">New recovery codes</a> · <a href="/auth/mfa/disable">Turn off</a></p>`
+            : `<p>Off. <a href="/auth/mfa/setup">Turn on</a> (recommended)</p>`}
         <h2>Linked sign-in methods</h2>
         ${identityList}
         ${linkButtons}
