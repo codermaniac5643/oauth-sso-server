@@ -58,6 +58,8 @@ export function createGithubProvider({
                 state,
                 code_challenge: createHash("sha256").update(codeVerifier).digest("base64url"),
                 code_challenge_method: "S256",
+                // Let the user pick the GitHub account instead of silently reusing the browser's one.
+                prompt: "select_account",
             }).toString();
             return url.toString();
         },

@@ -94,7 +94,7 @@ You get back:
   "clientSecret": "ukr7zXbt…" }
 ```
 
-> **The `clientSecret` is shown exactly once.** Put it straight into Project A's server-side configuration (an environment variable). It is never shown again, because only a hash is stored. Lost it? Register a new client and disable the old one (a rotate endpoint is planned).
+> **The `clientSecret` is shown exactly once.** Put it straight into Project A's server-side configuration (an environment variable). It is never shown again, because only a hash is stored. Lost it? Issue a new one with `POST /api/oauth/clients/:clientId/rotate-secret` (the old secret stops working at once).
 
 What each field means:
 
@@ -117,7 +117,7 @@ REDIRECT_URI=http://localhost:4000/callback
 
 ### Step 3: add three routes to Project A
 
-The complete, **tested** implementation is [`examples/client-app/app.js`](../examples/client-app/app.js) (about 100 lines, only needs `express` and `express-session`). In outline:
+The complete, **tested** implementation is [`examples/client-app/app.js`](../examples/client-app/app.js) (about 150 lines, needs `express`, `express-session` and `jose`; it verifies the id_token). In outline:
 
 **`/login`** creates three random values and sends the user to the front desk:
 
@@ -159,7 +159,7 @@ const tokens = await fetch(`${AUTH_SERVER_URL}/oauth/token`, {
 // → { access_token, token_type: "Bearer", expires_in: 3600, scope, refresh_token? }
 ```
 
-Then ask who the user is:
+Then ask who the user is. (The example client does this better: it also sends a `nonce` and reads the user from the signed `id_token`, verified with the public keys from `/oauth/jwks`. The `/api/me` call below is the simpler alternative.)
 
 ```js
 const me = await fetch(`${AUTH_SERVER_URL}/api/me`, {

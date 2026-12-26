@@ -48,6 +48,7 @@ The response contains `clientId` and a `clientSecret` that is shown **once**. Th
 | File | For |
 |---|---|
 | [docs/USING_THIS_FROM_OTHER_PROJECTS.md](docs/USING_THIS_FROM_OTHER_PROJECTS.md) | Plugging a project in; production checklist |
+| [docs/AGENT_INSTRUCTIONS.md](docs/AGENT_INSTRUCTIONS.md) | Instructions for a coding agent that adds login to another project |
 | [docs/GOOGLE_SETUP.md](docs/GOOGLE_SETUP.md), [docs/GITHUB_SETUP.md](docs/GITHUB_SETUP.md) | Creating the Google / GitHub credentials |
 | [LEARNING.md](LEARNING.md), [OAUTH_VISUAL_GUIDE.md](OAUTH_VISUAL_GUIDE.md) | Learning OAuth: glossary, diagrams |
 | [PLAN.md](PLAN.md), [CHANGELOG.md](CHANGELOG.md) | Plan and history of every change |

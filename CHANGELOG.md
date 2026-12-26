@@ -14,6 +14,50 @@ Entry format:
 
 ---
 
+## 2026-12-24 — Offline project guide  (docs)
+**Files added:** `docs/PROJECT_GUIDE.md`
+**What & why:** one document with the whole project (state, offline running, sign-in flow, code map, endpoints, database, security, configuration) so it can be read and worked on without internet.
+**Verified by:** local links checked; `npm test` 116 passed. Commands in the guide were not run.
+
+---
+
+## 2026-12-16 — Agent instructions updated with the integration lessons  (docs)
+**File:** `docs/AGENT_INSTRUCTIONS.md`. Added from the QuantForge integration: the `prompt` (`select_account`/`login`) and `provider` authorize options and exactly when each button should send which; the Strict-cookie redirect trap (finish with a 200 meta-refresh page, not a 303); the `isFirstParty` and "who may get an account" decisions the human must make; allow-list rule for `prompt`/`provider`; three more tests to write; restart-both-servers and one-hostname reminders; five more troubleshooting rows. Also repaired a garbled sentence in step 4.2.
+
+---
+
+## 2026-12-16 — Fix: signing in with Google/GitHub from QuantForge bounced back to its sign-in page  (integration bug, fix is in QuantForge)
+**Cause:** QuantForge's session cookie is `SameSite=Strict`. After Google/GitHub sign-in the browser had followed a redirect chain that began on another site, and browsers do not send a Strict cookie on the request that ends such a chain. QuantForge's callback answered with a 303 redirect to `/`, so `/` arrived without the new session cookie and was sent to `/signin/`. Sign-in itself had worked. **Fix (QuantForge `web/sso.py`):** the callback now returns a small 200 page (meta refresh) that sets the cookies and then navigates, which is a fresh same-site navigation. This server needed no change. Added to `docs/AGENT_INSTRUCTIONS.md` so other projects avoid it.
+**Verified by:** QuantForge suite 1622 passed; a test asserts the callback is a page, not a redirect. **Not verified in a real browser** (cookie handling of redirect chains is browser behaviour, which tests cannot reproduce).
+
+---
+
+## 2026-12-16 — Account chooser: `prompt=select_account` and `prompt=login`  (Phase 8, OIDC)
+**Files added:** `tests/prompt.test.js`; **modified:** `src/routes/authorization.routes.js`, `src/providers/github.js`, docs
+**Problem (reported):** someone already signed in on this server was passed straight through to a client (QuantForge) with no chance to pick another account. **Fix:** support the standard OIDC `prompt` parameter on `/oauth/authorize`:
+- `prompt=select_account`: a signed-in user first sees "Continue as <email> / Use a different account" (`/oauth/account`, CSRF-protected). "Different account" ends the sign-in on this server only, keeps the pending request, and after the next login the flow carries on. The consent page (and a first-party client's auto-approval) cannot be reached until the choice is made, on GET and POST.
+- `prompt=login`: the current sign-in is ignored and credentials are asked again.
+- No `prompt`: behaviour unchanged. A signed-out visitor just gets the login page.
+- GitHub sign-in now also sends `prompt=select_account` (Google already did), so the upstream provider does not silently reuse the browser's account either.
+**Client side:** QuantForge's `/api/auth/sso/start` sends `prompt=select_account` by default (`?prompt=login` also allowed). **Provider buttons (Google/GitHub) send `prompt=login` with `provider=`**: the central sign-in is dropped and the person goes straight to Google's or GitHub's account picker, with no central login page and no "continue as" page (reported: the button landed on `/auth/login`; the cause was a central server not yet restarted with the provider shortcut, or an existing central session). Extra test: signed-in user + provider + `prompt=login` goes to the provider.
+**Verified by:** 8 new tests (115 total, 3 runs); mutation checks, each seen to fail a test: consent skipping the choice, "switch" not signing out, `prompt=login` ignored, POST consent skipping the choice (this one first survived because the test sent a bad CSRF token, so the test was fixed and re-checked). QuantForge: 1620 tests. **Not verified:** a real browser click-through. **Note:** a running server must be restarted to load this.
+
+---
+
+## 2026-12-16 — Agent instructions for integrating other projects  (docs)
+**Files added:** `docs/AGENT_INSTRUCTIONS.md`; **modified:** `README.md` (doc index)
+A step-by-step brief for a coding agent working in another project: server facts, what to ask the human for (the agent never handles the admin key), the exact start/callback protocol with PKCE, state and nonce, full id_token verification, the never-link-by-email rule, security checklist, tests to write (fake central server plus mutation checks), a done checklist and a troubleshooting table. Based on the examples/client-app and QuantForge integrations. **Verified by:** read against the real code paths; not run by an agent yet.
+
+---
+
+## 2026-12-16 — QuantForge registered as a client (first real consumer)  (integration, no code change here)
+**Database (dev):** one new `OAuthClient` row, "QuantForge": redirect URI `http://127.0.0.1:8765/api/auth/sso/callback`, grant `authorization_code`, scopes `openid profile email`, `isFirstParty: true` (no consent screen). The secret was written straight into QuantForge's git-ignored `.env`; it was never printed or stored here.
+**In the QuantForge project (separate repo, not committed):** `src/quantforge/web/sso.py`, `AuthService.sign_in_sso/link_sso`, table `web_identities` (migration 012), a "Continue with single sign-on" link, `tests/auth/test_sso.py`, and docs in `docs/spec/WEB_AUTH.md`. Its sign-in is unchanged; single sign-on is an extra way in and is never matched to an existing account by email (link from inside the account instead).
+**Also in the docs here:** fixed stale lines in `docs/USING_THIS_FROM_OTHER_PROJECTS.md` (rotate-secret exists; the example client verifies the id_token).
+**Verified by:** QuantForge's full suite 1618 passed (21 new, run against a fake central server); six guards broken on purpose (nonce, audience, issuer, state, email takeover, disabled account) each failed a test; live check: QuantForge's start link produces an authorize URL that this server accepts (redirects to its login page). **Not verified:** a full click-through in a browser with a real login.
+
+---
+
 ## 2026-12-16 — Two-step verification (TOTP) with recovery codes  (Phase 8)
 **Files added:** `src/utils/totp.js`, `src/utils/secretBox.js`, `src/utils/loginSession.js`, `src/services/mfa.service.js`, `src/routes/mfa.routes.js`, `tests/mfa.test.js`, migration `add_mfa`
 **Files modified:** `prisma/schema.prisma` (`User.mfaSecretEnc/mfaEnabledAt/mfaLastStep`, `MfaRecoveryCode`), `src/routes/auth.routes.js` and `src/routes/social.routes.js` (sign-in now goes through one shared `startSession`), `src/services/email.service.js` (bug fix below), `src/middleware/rateLimit.js`, `src/app.js`, `.env.example`, `package.json` (`qrcode`), docs

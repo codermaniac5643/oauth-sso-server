@@ -4,6 +4,7 @@ import { sha256Hex } from "../utils/crypto.js";
 import { escapeHtml } from "../utils/html.js";
 import { saveSession } from "../utils/session.js";
 import prisma from "../config/prisma.js";
+import { getProvider } from "../providers/index.js";
 import { getCsrfToken, isValidCsrfToken } from "../utils/csrf.js";
 
 const authorizationRoutes = Router();
@@ -92,6 +93,8 @@ authorizationRoutes.get("/authorize", async (req, res) => {
         code_challenge: codeChallenge,
         code_challenge_method: codeChallengeMethod,
         nonce,
+        provider,
+        prompt,
     } = req.query;
 
     if (
@@ -165,7 +168,16 @@ authorizationRoutes.get("/authorize", async (req, res) => {
         });
     }
 
+    // LEARN (OIDC `prompt`): by default, someone already signed in here is passed straight
+    // through, so a client never learns there was a choice. A client can ask for more:
+    //   prompt=select_account  show "Continue as <you> / Use a different account"
+    //   prompt=login           ignore the current sign-in and ask for credentials again
+    const promptValues = typeof prompt === "string" ? prompt.split(/\s+/) : [];
+    const forceLogin = promptValues.includes("login");
+    const chooseAccount = !forceLogin && promptValues.includes("select_account");
+
     req.session.pendingAuthorization = {
+        needsAccountChoice: chooseAccount && Boolean(req.session.userId),
         nonce: nonce || null,
         clientId,
         redirectUri,
@@ -175,15 +187,108 @@ authorizationRoutes.get("/authorize", async (req, res) => {
         codeChallengeMethod,
     };
 
+    if (forceLogin && req.session.userId) {
+        signOutOfThisServer(req);
+    }
+
     // The pending request lives in the session: make sure it is stored BEFORE the
     // browser follows the redirect (see utils/session.js).
     await saveSession(req);
 
     if (!req.session.userId) {
+        // LEARN: a client may name the provider it wants ("google" or "github"), so the
+        // person goes straight there instead of choosing on our login page. Only an
+        // enabled provider is honoured; /auth/:provider still applies the client's
+        // allowedProviders, so naming one cannot get around that rule.
+        if (typeof provider === "string" && getProvider(provider)) {
+            return res.redirect(303, `/auth/${provider}`);
+        }
         return res.redirect(303, "/auth/login");
     }
 
-    return res.redirect(303, "/oauth/consent");
+    return res.redirect(303, req.session.pendingAuthorization.needsAccountChoice
+        ? "/oauth/account"
+        : "/oauth/consent");
+});
+
+// Ends the sign-in on THIS server only (the pending request is kept, so the person
+// can sign in as someone else and carry on). Does not touch the client app's session.
+function signOutOfThisServer(req) {
+    delete req.session.userId;
+    delete req.session.authMethod;
+    delete req.session.mfaVerified;
+}
+
+authorizationRoutes.get("/account", async (req, res, next) => {
+    try {
+        const pending = req.session.pendingAuthorization;
+
+        if (!req.session.userId || !pending) {
+            return res.redirect(303, "/auth/login");
+        }
+
+        const [user, client] = await Promise.all([
+            prisma.user.findUnique({ where: { id: req.session.userId } }),
+            prisma.oAuthClient.findUnique({ where: { clientId: pending.clientId } }),
+        ]);
+
+        if (!user || !client || client.disabledAt) {
+            delete req.session.pendingAuthorization;
+            return res.status(400).send("The authorization request is no longer valid");
+        }
+
+        return res.type("html").send(`
+    <!doctype html>
+    <html>
+      <head><meta charset="utf-8"><title>Choose an account</title></head>
+      <body>
+        <h1>Choose an account</h1>
+        <p>to continue to <strong>${escapeHtml(client.name)}</strong></p>
+        <form method="post" action="/oauth/account">
+          <input type="hidden" name="_csrf" value="${getCsrfToken(req)}">
+          <p><button type="submit" name="decision" value="continue">
+            Continue as ${escapeHtml(user.email)}
+          </button></p>
+          <p><button type="submit" name="decision" value="switch">
+            Use a different account
+          </button></p>
+        </form>
+      </body>
+    </html>`);
+    } catch (error) {
+        return next(error);
+    }
+});
+
+authorizationRoutes.post("/account", async (req, res, next) => {
+    try {
+        const pending = req.session.pendingAuthorization;
+
+        if (!req.session.userId || !pending) {
+            return res.redirect(303, "/auth/login");
+        }
+
+        if (!isValidCsrfToken(req, req.body._csrf)) {
+            return res.status(403).send("Invalid CSRF token");
+        }
+
+        if (!["continue", "switch"].includes(req.body.decision)) {
+            return res.status(400).send("Invalid choice");
+        }
+
+        pending.needsAccountChoice = false;
+
+        if (req.body.decision === "switch") {
+            signOutOfThisServer(req);
+        }
+
+        req.session.pendingAuthorization = pending;
+        await saveSession(req);
+
+        return res.redirect(303, req.body.decision === "switch" ? "/auth/login" : "/oauth/consent");
+    } catch (error) {
+        return next(error);
+    }
 });
 
 authorizationRoutes.get("/consent", async (req, res) => {
@@ -195,6 +300,11 @@ authorizationRoutes.get("/consent", async (req, res) => {
 
     if (!pending) {
         return res.status(400).send("No pending authorization request");
+    }
+
+    // The client asked for an account choice that has not been made yet.
+    if (pending.needsAccountChoice) {
+        return res.redirect(303, "/oauth/account");
     }
 
     const client = await prisma.oAuthClient.findUnique({
@@ -268,6 +378,10 @@ authorizationRoutes.post("/consent", async (req, res) => {
 
     if (!pending) {
         return res.status(400).send("No pending authorization request");
+    }
+
+    if (pending.needsAccountChoice) {
+        return res.status(400).send("Choose an account first");
     }
 
     if (!["approve", "deny"].includes(req.body.decision)) {
